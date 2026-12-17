@@ -172,6 +172,36 @@ class ApiControlAccesoTests(ControlAccesoTests):
             200,
         )
 
+    def test_api_maestros_incluye_registros_sin_usuario(self):
+        maestro_sin_usuario = Maestro.objects.create(
+            nombre='Docente',
+            apellido_paterno='Sin cuenta',
+            apellido_materno='',
+            user=None,
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.get('/api/maestros')
+
+        self.assertEqual(response.status_code, 200)
+        maestros = {item['id']: item['nombre_completo'] for item in response.json()}
+        self.assertEqual(
+            maestros[maestro_sin_usuario.pk],
+            'Profe. Docente Sin cuenta',
+        )
+
+    def test_api_alertas_devuelve_nombre_completo_del_alumno(self):
+        self.client.force_login(self.admin)
+
+        response = self.client.get('/api/atp/alumnos-alerta?color=VERDE')
+
+        self.assertEqual(response.status_code, 200)
+        alumno = next(
+            item for item in response.json()
+            if item['id'] == self.alumno_1.pk
+        )
+        self.assertEqual(alumno['nombre_completo'], 'Ana Uno')
+
 
 class AdminDashboardCrudTests(TestCase):
     @classmethod

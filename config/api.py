@@ -278,16 +278,19 @@ def listar_maestros(request):
     maestros = Maestro.objects.select_related('user').all()
     
     resultado = []
-    for m in maestros:
-        # Armamos el nombre completo usando los datos del User de Django
-        nombre = f"{m.user.first_name} {m.user.last_name}".strip()
-        # Si por alguna razón no tienen nombre capturado, usamos el username
-        if not nombre:
-            nombre = m.user.username
-            
+    for maestro in maestros:
+        # Algunos registros históricos pueden no tener una cuenta de usuario.
+        if maestro.user_id:
+            nombre = maestro.user.get_full_name().strip() or maestro.user.username
+        else:
+            nombre = (
+                f"{maestro.nombre} {maestro.apellido_paterno} "
+                f"{maestro.apellido_materno}"
+            ).strip()
+
         resultado.append({
-            "id": m.id,
-            "nombre_completo": f"Profe. {nombre}"
+            "id": maestro.id,
+            "nombre_completo": f"Profe. {nombre}",
         })
         
     return resultado
@@ -309,7 +312,7 @@ def obtener_alumnos_en_alerta(request, color: str = "ROJO"):
         if alumno.semaforo == color_filtro:
             alumnos_en_alerta.append({
                 "id": alumno.id,
-                "nombre_completo": alumno.nombre, # Usamos el campo nombre de tu modelo
+                "nombre_completo": f"{alumno.nombre} {alumno.apellido}".strip(),
                 "grado": alumno.grupo.grado,
                 "seccion": alumno.grupo.seccion,
                 "total_tareas_encargadas": alumno.total_tareas_encargadas,
@@ -460,7 +463,7 @@ def exportar_alertas_excel(request, color: str = "ROJO"):
     for alumno in todos_alumnos:
         if alumno.semaforo == color_filtro:
             ws.cell(row=row_idx, column=1, value=alumno.id).alignment = Alignment(horizontal="center")
-            ws.cell(row=row_idx, column=2, value=alumno.nombre).alignment = Alignment(horizontal="left")
+            ws.cell(row=row_idx, column=2, value=f"{alumno.nombre} {alumno.apellido}".strip()).alignment = Alignment(horizontal="left")
             ws.cell(row=row_idx, column=3, value=alumno.grupo.grado).alignment = Alignment(horizontal="center")
             ws.cell(row=row_idx, column=4, value=alumno.grupo.seccion).alignment = Alignment(horizontal="center")
             ws.cell(row=row_idx, column=5, value=alumno.total_tareas_encargadas).alignment = Alignment(horizontal="center")
@@ -534,6 +537,6 @@ def obtener_reporte_tutor(request, alumno_id: int):
     
     return {
         "alumno_id": alumno.id,
-        "nombre_completo": alumno.nombre,
+        "nombre_completo": f"{alumno.nombre} {alumno.apellido}".strip(),
         "mensaje_whatsapp": mensaje
     }

@@ -17,6 +17,8 @@ staticfiles/
 
 # Entorno y configuraciones locales
 .env
+.env.*
+!.env.example
 
 # Archivos del sistema
 .DS_Store

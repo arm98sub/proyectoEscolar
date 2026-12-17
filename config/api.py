@@ -100,7 +100,7 @@ class AlumnoAlertaOut(Schema):
     grado: int
     seccion: str
     total_tareas_encargadas: int
-    porcentaje_incumplimiento: int
+    porcentaje_incumplimiento: float
     semaforo: str
 
 class HistorialTareaOut(Schema):
@@ -158,10 +158,39 @@ def obtener_estatus_alumno(request, alumno_id: int):
     alumno = get_object_or_404(alumnos_visibles(request), id=alumno_id)
     return {"alumno": alumno.nombre, "semaforo": alumno.semaforo}
 
-@api.get("/grupos/resumen")
+def construir_resumen_materias(materias):
+    """Construye indicadores por materia usando el cálculo vigente por periodos."""
+    resumen = []
+    materias = materias.select_related('grupo').prefetch_related('grupo__alumnos')
+
+    for materia in materias:
+        alumnos = list(materia.grupo.alumnos.all())
+        if not alumnos:
+            continue
+
+        colores = [
+            alumno.obtener_semaforo_materia(materia)['color']
+            for alumno in alumnos
+        ]
+        resumen.append({
+            "grupo_id": materia.grupo_id,
+            "grado": materia.grupo.grado,
+            "seccion": materia.grupo.seccion,
+            "materia_nombre": materia.nombre,
+            "materia_id": materia.pk,
+            "total_alumnos": len(alumnos),
+            "verdes": colores.count("verde"),
+            "amarillos": colores.count("amarillo"),
+            "rojos": colores.count("rojo"),
+        })
+
+    return resumen
+
+
+@api.get("/grupos/resumen", response=List[ResumenSemaforoGrupo])
 def resumen_grupos(request):
-    exigir_docente_o_admin(request)
-    return {"status": "ok"}
+    materias = materias_visibles(request).filter(ciclo__activo=True)
+    return construir_resumen_materias(materias)
 
 @api.post("/tareas/reportar-falta")
 def reportar_tarea_pendiente(request, payload: TareaIn):
@@ -215,45 +244,11 @@ def reportar_tarea_pendiente(request, payload: TareaIn):
 # 1. Obtener las materias y grupos que imparte un maestro
 @api.get("/maestros/{maestro_id}/resumen-grupos", response=List[ResumenSemaforoGrupo])
 def obtener_resumen_maestro(request, maestro_id: int):
-    exigir_docente_o_admin(request)
-    if not es_administrador(request.user) and request.user.maestro.pk != maestro_id:
-        raise HttpError(403, "No puede consultar el resumen de otro maestro.")
-    # 1. Buscamos las materias de este maestro
-    materias = Materia.objects.filter(maestro_id=maestro_id)
-    
-    resumen = []
-    
-    for materia in materias:
-        # 2. En lugar de filtros cruzados complejos, vamos directo a los grupos:
-        # Si tu escuela maneja grupos generales, los recorremos todos para armar el reporte
-        grupos = Grupo.objects.filter(pk=materia.grupo_id)
-        
-        for grupo in grupos:
-            # Filtramos los alumnos que pertenecen a este grupo específico
-            alumnos_grupo = Alumno.objects.filter(grupo=grupo)
-            
-            # Si el grupo está vacío en el sistema, lo saltamos
-            if not alumnos_grupo.exists():
-                continue
-                
-            # Contamos cuántos alumnos del grupo están en cada color del semáforo quincenal
-            verdes = sum(1 for a in alumnos_grupo if a.semaforo == "VERDE")
-            amarillos = sum(1 for a in alumnos_grupo if a.semaforo == "AMARILLO")
-            rojos = sum(1 for a in alumnos_grupo if a.semaforo == "ROJO")
-            
-            resumen.append({
-                "grupo_id": grupo.id,
-                "grado": grupo.grado,
-                "seccion": grupo.seccion,
-                "materia_nombre": materia.nombre,
-                "materia_id": materia.id,
-                "total_alumnos": alumnos_grupo.count(),
-                "verdes": verdes,
-                "amarillos": amarillos,
-                "rojos": rojos
-            })
-            
-    return resumen
+    materias = materias_visibles(request).filter(
+        maestro_id=maestro_id,
+        ciclo__activo=True,
+    )
+    return construir_resumen_materias(materias)
 
 # --- ¡LOS DOS NUEVOS ENDPOINTS POR FIN EN EL LUGAR CORRECTO! ---
 

@@ -9,7 +9,8 @@ from unittest.mock import patch
 
 from .models import (
     Alumno, Grupo, Maestro, Materia, Tutor, CatalogoMateria, CicloEscolar, PeriodoReporte, TareaPendiente, RegistroTareasPeriodo,
-    RegistroInasistenciasPeriodo, DetalleTareaAlumno,
+    RegistroInasistenciasPeriodo, DetalleTareaAlumno, DetalleInasistenciaAlumno,
+    TareaEncargada,
 )
 
 
@@ -201,6 +202,75 @@ class ApiControlAccesoTests(ControlAccesoTests):
             if item['id'] == self.alumno_1.pk
         )
         self.assertEqual(alumno['nombre_completo'], 'Ana Uno')
+
+
+    def test_api_alertas_conserva_porcentaje_decimal(self):
+        TareaEncargada.objects.bulk_create([
+            TareaEncargada(
+                grupo=self.grupo_1,
+                materia=self.materia_1,
+                titulo=f'Tarea {numero}',
+            )
+            for numero in range(3)
+        ])
+        TareaPendiente.objects.create(
+            alumno=self.alumno_1,
+            materia=self.materia_1,
+            nombre_tarea='Actividad pendiente',
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.get('/api/atp/alumnos-alerta?color=ROJO')
+
+        self.assertEqual(response.status_code, 200)
+        alumno = next(
+            item for item in response.json()
+            if item['id'] == self.alumno_1.pk
+        )
+        self.assertEqual(alumno['porcentaje_incumplimiento'], 33.3)
+
+    def test_api_grupos_resumen_usa_semaforo_por_periodos_y_respeta_alcance(self):
+        periodo = PeriodoReporte.objects.create(
+            ciclo=self.ciclo,
+            nombre='Primer periodo',
+            fecha_inicio=date(2026, 9, 1),
+            fecha_fin=date(2026, 9, 15),
+            fecha_limite=date(2026, 9, 18),
+            activo=True,
+        )
+        registro_tareas = RegistroTareasPeriodo.objects.create(
+            periodo_reporte=periodo,
+            materia=self.materia_1,
+            grupo=self.grupo_1,
+            fecha_inicio=periodo.fecha_inicio,
+            fecha_fin=periodo.fecha_fin,
+            total_tareas_encargadas=10,
+        )
+        DetalleTareaAlumno.objects.create(
+            registro_periodo=registro_tareas,
+            alumno=self.alumno_1,
+            tareas_no_entregadas=3,
+        )
+        self.client.force_login(self.user_1)
+
+        response = self.client.get('/api/grupos/resumen')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()), 1)
+        resumen = response.json()[0]
+        self.assertEqual(resumen['materia_id'], self.materia_1.pk)
+        self.assertEqual(resumen['total_alumnos'], 1)
+        self.assertEqual(resumen['rojos'], 1)
+        self.assertEqual(resumen['amarillos'], 0)
+        self.assertEqual(resumen['verdes'], 0)
+
+    def test_api_resumen_maestro_rechaza_consultar_otro_docente(self):
+        self.client.force_login(self.user_1)
+        response = self.client.get(
+            f'/api/maestros/{self.maestro_2.pk}/resumen-grupos'
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [])
 
 
 class AdminDashboardCrudTests(TestCase):
@@ -544,6 +614,26 @@ class DemoDeploymentTests(TestCase):
             ).count(),
             6,
         )
+
+    @patch.dict('os.environ', {
+        'DEMO_ADMIN_PASSWORD': 'ClaveATP-Segura-2026!',
+        'DEMO_TEACHER_PASSWORD': 'ClaveDocente-Segura-2026!',
+        'DEMO_TUTOR_PASSWORD': 'ClaveFamilia-Segura-2026!',
+    })
+    def test_semilla_no_desactiva_ciclo_real_al_crear_demo(self):
+        ciclo_real = CicloEscolar.objects.create(
+            nombre='2026-2027',
+            activo=True,
+            cerrado=False,
+        )
+
+        call_command('seed_demo', force=True, stdout=StringIO())
+
+        ciclo_real.refresh_from_db()
+        ciclo_demo = CicloEscolar.objects.get(nombre='2026-2027 DEMO')
+        self.assertTrue(ciclo_real.activo)
+        self.assertFalse(ciclo_demo.activo)
+        self.assertEqual(CicloEscolar.objects.filter(activo=True).count(), 1)
 
     @patch.dict('os.environ', {
         'DEMO_ADMIN_PASSWORD': 'ClaveATP-Segura-2026!',

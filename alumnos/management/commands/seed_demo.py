@@ -118,14 +118,15 @@ class Command(BaseCommand):
         for nombre, apellido in [('Renata', 'Ejemplo'), ('Emiliano', 'Ejemplo')]:
             Alumno.objects.update_or_create(nombre=nombre, apellido=apellido, grupo=grupo_1b)
 
+        # El ciclo demo solo se activa al crearlo y cuando no existe otro
+        # ciclo activo. La semilla nunca cambia la selección hecha por la ATP.
         ciclo, _ = CicloEscolar.objects.get_or_create(
             nombre='2026-2027 DEMO',
-            defaults={'activo': True, 'cerrado': False},
+            defaults={
+                'activo': not CicloEscolar.objects.filter(activo=True).exists(),
+                'cerrado': False,
+            },
         )
-        # Un solo ciclo puede estar activo. Si la ATP activó otro ciclo, no
-        # revertimos su elección en el siguiente despliegue.
-        if ciclo.activo:
-            CicloEscolar.objects.exclude(pk=ciclo.pk).filter(activo=True).update(activo=False)
         periodo, _ = PeriodoReporte.objects.update_or_create(
             ciclo=ciclo,
             nombre='Reporte de demostración',

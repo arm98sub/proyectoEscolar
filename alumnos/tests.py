@@ -220,7 +220,7 @@ class ApiControlAccesoTests(ControlAccesoTests):
         )
         self.client.force_login(self.admin)
 
-        response = self.client.get('/api/atp/alumnos-alerta?color=ROJO')
+        response = self.client.get('/api/atp/alumnos-alerta?color=AMARILLO')
 
         self.assertEqual(response.status_code, 200)
         alumno = next(
@@ -264,7 +264,7 @@ class ApiControlAccesoTests(ControlAccesoTests):
         self.assertEqual(resumen['amarillos'], 0)
         self.assertEqual(resumen['verdes'], 0)
 
-    def test_api_resumen_maestro_rechaza_consultar_otro_docente(self):
+    def test_api_resumen_maestro_no_expone_materias_de_otro_docente(self):
         self.client.force_login(self.user_1)
         response = self.client.get(
             f'/api/maestros/{self.maestro_2.pk}/resumen-grupos'

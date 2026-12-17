@@ -9,8 +9,7 @@ from unittest.mock import patch
 
 from .models import (
     Alumno, Grupo, Maestro, Materia, Tutor, CatalogoMateria, CicloEscolar, PeriodoReporte, TareaPendiente, RegistroTareasPeriodo,
-    RegistroInasistenciasPeriodo, DetalleTareaAlumno, DetalleInasistenciaAlumno,
-    TareaEncargada,
+    RegistroInasistenciasPeriodo, DetalleTareaAlumno, TareaEncargada,
 )
 
 

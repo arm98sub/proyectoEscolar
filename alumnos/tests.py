@@ -620,10 +620,9 @@ class DemoDeploymentTests(TestCase):
         'DEMO_TUTOR_PASSWORD': 'ClaveFamilia-Segura-2026!',
     })
     def test_semilla_no_desactiva_ciclo_real_al_crear_demo(self):
-        ciclo_real = CicloEscolar.objects.create(
+        ciclo_real, _ = CicloEscolar.objects.update_or_create(
             nombre='2026-2027',
-            activo=True,
-            cerrado=False,
+            defaults={'activo': True, 'cerrado': False},
         )
 
         call_command('seed_demo', force=True, stdout=StringIO())
